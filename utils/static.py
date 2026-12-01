@@ -141,12 +141,17 @@ class Static(Trainer):
         config = self.config
         
         
-        # Load model weights and sigma
-        model, sigma = load_weights(config['resume'], self.device)
-        
-        self.model = model
-        self.sigma = sigma
-        self.dmg.sigma.data = torch.tensor(self.sigma, device=self.device)
+        # Load the weights INTO the existing model. Trainer.setup() already built
+        # self.model_optimizer from self.model.parameters(), so replacing the model
+        # object here would leave the optimizer pointing at discarded tensors.
+        model, checkpoint_sigma = load_weights(config['resume'], self.device)
+        self.model.load_state_dict(model.state_dict())
+
+        # In static training sigma is a fixed hyperparameter, so the configured value
+        # wins over the one stored in the checkpoint (it can be tweaked when resuming).
+        if abs(float(checkpoint_sigma) - float(self.sigma)) > 1e-6:
+            logging.info(f"Using configured sigma {float(self.sigma)} instead of checkpoint sigma {float(checkpoint_sigma)}")
+        self.dmg.sigma.data = torch.tensor(float(self.sigma), device=self.device)
         
         if not config.get('load_weights_only', False):
             # Find the most recent .tar file in the resume folder
@@ -170,8 +175,8 @@ class Static(Trainer):
             self.best_val_rmse = checkpoint['best_val_rmse']
             self.best_val_mae = checkpoint['best_val_mae']
 
-            self.dmg_optimizer.load_state_dict(checkpoint['dmg_optimizer_state_dict'])
-            self.dmg_lr_scheduler.load_state_dict(checkpoint['dmg_lr_scheduler_state_dict'])
+            # NOTE: static training has no DMG optimizer/scheduler (sigma is frozen),
+            # and save_checkpoint() does not store them either.
             self.model_optimizer.load_state_dict(checkpoint['model_optimizer_state_dict'])
             self.model_lr_scheduler.load_state_dict(checkpoint['model_lr_scheduler_state_dict'])
             

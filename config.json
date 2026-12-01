@@ -10,6 +10,7 @@
     "weight_decay": 0,
     "max_saved_model_count": 1,
     
+    "sigma": 15,
     "lr": 5e-3,
     "dmg_lr": 5e-3,
     "lr_gamma": 0.5,

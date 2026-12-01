@@ -17,11 +17,13 @@ class Adaptive(Trainer):
         config = self.config
         self.dmg = DMG(device=self.device, initial_sigma_value=self.sigma, requires_grad=True)
         self.dmg.to(self.device)
-        super().setup()
-        
+
+        # Must exist before super().setup(), which calls load_checkpoint() when resuming.
         params = list(self.dmg.parameters())
         self.dmg_optimizer = Adam(params, lr=config['dmg_lr'])
         self.dmg_lr_scheduler = lr_scheduler.StepLR(self.dmg_optimizer, step_size=config['lr_step_size'], gamma=config['lr_gamma'])
+
+        super().setup()
 
         
     def train_epoch(self, epoch):
@@ -162,10 +164,12 @@ class Adaptive(Trainer):
     def load_checkpoint(self):
         config = self.config
         
-        # Load model weights and sigma
+        # Load the weights INTO the existing model; replacing the object would leave
+        # self.model_optimizer (built in Trainer.setup()) pointing at discarded tensors.
         model, sigma = load_weights(config['resume'], self.device)
-        
-        self.model = model
+        self.model.load_state_dict(model.state_dict())
+
+        # Sigma is a learned parameter here, so the checkpoint value is restored.
         self.sigma = sigma
         self.dmg.sigma.data = torch.tensor(self.sigma, device=self.device)
         
